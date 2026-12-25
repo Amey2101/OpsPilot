@@ -1,0 +1,73 @@
+# Secrets: never commit the real environment file
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+.eggs/
+pip-wheel-metadata/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+
+# Test and tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+junit*.xml
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+*~
+.#*
+*.tmp
+*.temp
+*.swp
+*.swo
+
+# Local/generated artifacts
+/docker-compose.yml.backup
+
+# Local logs
+*.log
+
+# Local database files
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Local infrastructure state and Kubernetes credentials
+/minikube-linux-amd64
+.terraform/
+*.tfstate
+*.tfstate.*
+.minikube/
+.kube/
+*.kubeconfig
+
+# Kubernetes credentials
+.secrets/

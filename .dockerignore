@@ -1,0 +1,38 @@
+# Keep the build context small and prevent secrets from entering the image.
+# Anything listed here is invisible to `docker build`, which is the safest place
+# to keep secrets out of a layer history.
+
+# Secrets and local overrides
+.env
+.env.*
+!.env.example
+
+# Virtual environments
+.venv/
+venv/
+
+# Python bytecode and packaging artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Tests and tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Version control and editor noise
+.git/
+.gitignore
+.idea/
+.vscode/
+
+# Not needed inside the container: the image runs the app, not a test runner
+tests/
+
+# Kubernetes credentials
+.secrets/

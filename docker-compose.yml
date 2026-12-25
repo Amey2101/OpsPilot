@@ -1,0 +1,88 @@
+# Single-stage image: the FastAPI app and PostgreSQL client live together.
+#
+# The `version:` key is deliberately absent. It is obsolete in Compose v2
+# (the modern `docker compose` plugin) and only produces a warning. Do not add
+# it back unless you are pinned to the legacy `docker-compose` v1 binary.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      # Credentials come from the .env file (see .env.example). Compose reads
+      # .env automatically for variable interpolation. Nothing is hardcoded.
+      #
+      # The `:?` suffix means "required": if the variable is unset or empty,
+      # Compose aborts with the given message instead of substituting a blank
+      # string. Without it, a missing .env silently produces a passwordless
+      # database.
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is not set - copy .env.example to .env}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is not set - copy .env.example to .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set - copy .env.example to .env}
+    volumes:
+      # Named volume: the data lives outside the container, so it survives
+      # `docker compose down` and container rebuilds.
+      - postgres_data:/var/lib/postgresql/data
+    #ports:
+      # Loopback only. The database is reachable from the api container over the
+      # `opspilot` network, which is what production code uses. This mapping
+      # exists for host-side tooling -- running pytest, alembic or psql from
+      # your laptop -- so it is bound to 127.0.0.1 and never to 0.0.0.0.
+      # - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      # $$ escapes the variable so Compose passes the literal `$POSTGRES_USER`
+      # to the shell *inside* the container, where the postgres image defines it.
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      # Grace period during which a failure does not count towards `retries`.
+      start_period: 10s
+    networks:
+      - opspilot
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      APP_ENVIRONMENT: docker
+      API_HOST: 0.0.0.0
+      API_PORT: 8000
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Host is the Compose *service name*, which Docker's embedded DNS server
+      # resolves to the postgres container's IP on the shared network. This is
+      # why "localhost" is wrong inside a container: it would mean "this
+      # container", not "the machine running the app".
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      # Only read by tests/conftest.py, and only because the container has no
+      # .env file to read (it is dockerignored). It lets the documented
+      # `docker compose run ... pytest` command exercise the model tests.
+      TEST_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/opspilot_test
+      KUBECONFIG: /run/secrets/k8s/config
+      LOKI_URL: http://172.19.0.1:3100
+      LOKI_TENANT_ID: opspilot
+      PROMETHEUS_URL: http://172.19.0.1:9090
+      PROMETHEUS_NAMESPACE: opspilot-demo
+    ports:
+      # ${API_PORT}:8000 -- publish container port 8000 on the host.
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        # Plain `depends_on` only waits for the container to *start*, not for
+        # PostgreSQL to accept connections. Waiting for the healthcheck means
+        # the first API request cannot race the database bootstrap.
+        condition: service_healthy
+    networks:
+      - opspilot
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./.secrets/k8s:/run/secrets/k8s:ro
+
+volumes:
+  postgres_data:
+
+networks:
+  opspilot:
+    driver: bridge
